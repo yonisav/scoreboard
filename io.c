@@ -98,3 +98,41 @@ int load_memin(const char* path, uint32_t mem[MEM_SIZE]) {
     fclose(fp);
     return 0;
 }
+
+int save_memout(const char* path, const uint32_t mem[MEM_SIZE]) {
+    if (!path || !mem) {
+        return -1;
+    }
+
+    FILE* fp = fopen(path, "w");
+    if (!fp) {
+        fprintf(stderr, "Error: Could not open memout file '%s'\n", path);
+        return -1;
+    }
+
+    for (int i = 0; i < MEM_SIZE; i++) {
+        fprintf(fp, "%08X\n", mem[i]);
+    }
+
+    fclose(fp);
+    return 0;
+}
+
+int save_regout(const char* path, const float regs[NUM_REGS]) {
+    if (!path || !regs) {
+        return -1;
+    }
+
+    FILE* fp = fopen(path, "w");
+    if (!fp) {
+        fprintf(stderr, "Error: Could not open regout file '%s'\n", path);
+        return -1;
+    }
+
+    for (int i = 0; i < NUM_REGS; i++) {
+        fprintf(fp, "%f\n", regs[i]);
+    }
+
+    fclose(fp);
+    return 0;
+}
