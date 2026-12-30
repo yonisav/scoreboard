@@ -1,41 +1,35 @@
 #include "Instructions.h"
 #include <stddef.h>
-#include <string.h>
 
-void iq_init(InstructionQueue* q) {
-    if (!q) return;
-    memset(q, 0, sizeof(*q));
-}
-
-bool iq_is_empty(const InstructionQueue* q) {
-    return (!q || q->count == 0);
-}
-
-bool iq_is_full(const InstructionQueue* q) {
-    return (!q || q->count >= IQ_SIZE);
-}
-
-bool iq_push(InstructionQueue* q, DecodedInst inst) {
-    if (!q || iq_is_full(q)) {
+/* The queue is empty when queue_count is zero.
+ * Machine initialization sets queue_head and queue_count to zero.
+ */
+bool queue_push(Machine *m, Instruction inst)
+{
+    int tail;
+    if (!m || m->queue_count >= QUEUE_SIZE)
         return false;
-    }
-    q->buffer[q->tail] = inst;
-    q->tail = (q->tail + 1) % IQ_SIZE;
-    q->count++;
+
+    tail = (m->queue_head + m->queue_count) % QUEUE_SIZE;
+    m->queue[tail] = inst;
+    ++m->queue_count;
     return true;
 }
 
-const DecodedInst* iq_peek(const InstructionQueue* q) {
-    if (!q || iq_is_empty(q)) {
+const Instruction *queue_peek(const Machine *m)
+{
+    if (!m || m->queue_count == 0)
         return NULL;
-    }
-    return &q->buffer[q->head];
+    return &m->queue[m->queue_head];
 }
 
-void iq_pop(InstructionQueue* q) {
-    if (!q || iq_is_empty(q)) {
-        return;
-    }
-    q->head = (q->head + 1) % IQ_SIZE;
-    q->count--;
+bool queue_pop(Machine *m, Instruction *out)
+{
+    if (!m || !out || m->queue_count == 0)
+        return false;
+
+    *out = m->queue[m->queue_head];
+    m->queue_head = (m->queue_head + 1) % QUEUE_SIZE;
+    --m->queue_count;
+    return true;
 }

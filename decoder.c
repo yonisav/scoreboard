@@ -1,7 +1,7 @@
 #include "decoder.h"
 
-DecodedInst decode_instruction(uint32_t raw, int pc) {
-    DecodedInst inst;
+Instruction decode_instruction(uint32_t raw, int pc) {
+    Instruction inst;
     inst.raw = raw;
     inst.pc = pc;
     inst.opcode = (Opcode)((raw >> 24) & 0xF);

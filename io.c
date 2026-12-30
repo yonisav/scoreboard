@@ -5,6 +5,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
+#include <errno.h>
+#include <limits.h>
+#include <inttypes.h>
 
 /* remove whitespaces, newline, etc */
 static char* trim(char* str) {
@@ -23,7 +26,7 @@ static char* trim(char* str) {
     return str;
 }
 
-int load_config(const char* path, Config* cfg) {
+int config_load(const char* path, Config* cfg) {
     if (!path || !cfg) {
         return -1;
     }
@@ -47,21 +50,57 @@ int load_config(const char* path, Config* cfg) {
         char* key = trim(line);
         char* val = trim(eq + 1);
 
-        if (strcmp(key, "add_nr_units") == 0)      cfg->add_nr_units = atoi(val);
-        else if (strcmp(key, "sub_nr_units") == 0) cfg->sub_nr_units = atoi(val);
-        else if (strcmp(key, "mul_nr_units") == 0) cfg->mul_nr_units = atoi(val);
-        else if (strcmp(key, "div_nr_units") == 0) cfg->div_nr_units = atoi(val);
-        else if (strcmp(key, "ld_nr_units") == 0)  cfg->ld_nr_units = atoi(val);
-        else if (strcmp(key, "st_nr_units") == 0)  cfg->st_nr_units = atoi(val);
-        else if (strcmp(key, "add_delay") == 0)    cfg->add_delay = atoi(val);
-        else if (strcmp(key, "sub_delay") == 0)    cfg->sub_delay = atoi(val);
-        else if (strcmp(key, "mul_delay") == 0)    cfg->mul_delay = atoi(val);
-        else if (strcmp(key, "div_delay") == 0)    cfg->div_delay = atoi(val);
-        else if (strcmp(key, "ld_delay") == 0)     cfg->ld_delay = atoi(val);
-        else if (strcmp(key, "st_delay") == 0)     cfg->st_delay = atoi(val);
-        else if (strcmp(key, "trace_unit") == 0) {
-            strncpy(cfg->trace_unit, val, MAX_UNIT_NAME - 1);
-            cfg->trace_unit[MAX_UNIT_NAME - 1] = '\0';
+        /* Accept the assignment's spaces and legacy underscore spelling. */
+        for (char *p = key; *p; ++p) {
+            if (*p == '_')
+                *p = ' ';
+        }
+
+        static const char *const unit_keys[NUM_FU_TYPES] = {
+            "ld nr units", "st nr units", "add nr units",
+            "sub nr units", "mul nr units", "div nr units"
+        };
+        static const char *const delay_keys[NUM_FU_TYPES] = {
+            "ld delay", "st delay", "add delay",
+            "sub delay", "mul delay", "div delay"
+        };
+        if (strcmp(key, "trace unit") == 0) {
+            if (!*val || strlen(val) >= sizeof(cfg->trace_unit)) {
+                fclose(fp);
+                return -1;
+            }
+            strcpy(cfg->trace_unit, val);
+            continue;
+        }
+
+        for (int i = 0; i < NUM_FU_TYPES; ++i) {
+            int *target = NULL;
+            if (strcmp(key, unit_keys[i]) == 0)
+                target = &cfg->num_units[i];
+            else if (strcmp(key, delay_keys[i]) == 0)
+                target = &cfg->delay[i];
+            if (target) {
+                char *end;
+                errno = 0;
+                long value = strtol(val, &end, 10);
+                if (errno || end == val || *end || value < 0 || value > INT_MAX) {
+                    fclose(fp);
+                    return -1;
+                }
+                *target = (int)value;
+                break;
+            }
+        }
+    }
+
+    if (ferror(fp) || !cfg->trace_unit[0]) {
+        fclose(fp);
+        return -1;
+    }
+    for (int i = 0; i < NUM_FU_TYPES; ++i) {
+        if (cfg->num_units[i] > 0 && cfg->delay[i] <= 0) {
+            fclose(fp);
+            return -1;
         }
     }
 
@@ -69,7 +108,7 @@ int load_config(const char* path, Config* cfg) {
     return 0;
 }
 
-int load_memin(const char* path, uint32_t mem[MEM_SIZE]) {
+int memory_load(const char* path, uint32_t mem[MEM_SIZE]) {
     if (!path || !mem) {
         return -1;
     }
@@ -111,7 +150,7 @@ int save_memout(const char* path, const uint32_t mem[MEM_SIZE]) {
     }
 
     for (int i = 0; i < MEM_SIZE; i++) {
-        fprintf(fp, "%08X\n", mem[i]);
+        fprintf(fp, "%08" PRIX32 "\n", mem[i]);
     }
 
     fclose(fp);
